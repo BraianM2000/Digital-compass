@@ -7,8 +7,8 @@ const navLabels={
   en:['Home','Attention','Sleep','Movement','Social','Time','Credits']
 };
 const ui={
- es:{lang:'EN',next:'Siguiente →',prev:'← Anterior',correct:'✓ Correcto. ¡Buen trabajo!',wrong:'✕ Incorrecto. Revisa la idea e inténtalo de nuevo.',saved:'Guardado en esta sesión.',reset:'Reiniciar',start:'Iniciar',stop:'Detener',open:'Abrir',close:'Cerrar',finish:'Completar'},
- en:{lang:'ES',next:'Next →',prev:'← Previous',correct:'✓ Correct. Good job!',wrong:'✕ Incorrect. Review the idea and try again.',saved:'Saved for this session.',reset:'Reset',start:'Start',stop:'Stop',open:'Open',close:'Close',finish:'Complete'}
+ es:{lang:'EN',next:'Siguiente →',prev:'← Anterior',correct:'✓ Correcto. ¡Buen trabajo!',wrong:'✕ Incorrecto. Revisa la idea e inténtalo de nuevo.',saved:'Guardado en esta sesión.',reset:'Reiniciar',start:'Iniciar',stop:'Detener',open:'Abrir',close:'Cerrar',finish:'Completar',skip:'Saltar al contenido',done:'✓ Ritual completo. Respira y empieza tu bloque de estudio.'},
+ en:{lang:'ES',next:'Next →',prev:'← Previous',correct:'✓ Correct. Good job!',wrong:'✕ Incorrect. Review the idea and try again.',saved:'Saved for this session.',reset:'Reset',start:'Start',stop:'Stop',open:'Open',close:'Close',finish:'Complete',skip:'Skip to content',done:'✓ Ritual complete. Take a breath and start your study block.'}
 };
 function lang(){return root.dataset.lang==='en'?'en':'es'}
 function applyLanguage(l){
@@ -33,10 +33,11 @@ function toggle(){applyLanguage(lang()==='es'?'en':'es')}
 function setupQuiz(){
  document.querySelectorAll('[data-quiz]').forEach(q=>{
   const feedback=q.querySelector('.feedback');
+  if(feedback){feedback.setAttribute('role','status');feedback.setAttribute('aria-live','polite')}
   q.querySelectorAll('.choice').forEach(btn=>btn.addEventListener('click',()=>{
    q.querySelectorAll('.choice').forEach(x=>x.classList.remove('wrong','correct'));
    const ok=btn.dataset.correct==='true';btn.classList.add(ok?'correct':'wrong');
-   if(feedback){feedback.className='feedback show '+(ok?'good':'bad');feedback.textContent=ok?ui[lang()].correct:ui[lang()].wrong}
+   if(feedback){feedback.className='feedback show '+(ok?'good':'bad');const why=q.getAttribute('data-explain-'+lang());feedback.textContent=(ok?ui[lang()].correct:ui[lang()].wrong)+(why?' '+why:'')}
   }));
  });
 }
@@ -52,11 +53,12 @@ function setupRange(){
   input.addEventListener('input',update);document.addEventListener('languagechange',update);update();
  });
 }
-function setupFlips(){document.querySelectorAll('.flip button').forEach(btn=>btn.addEventListener('click',()=>btn.parentElement.classList.toggle('open')))}
+function setupFlips(){document.querySelectorAll('.flip button').forEach(btn=>{btn.setAttribute('aria-expanded','false');btn.addEventListener('click',()=>{const open=btn.parentElement.classList.toggle('open');btn.setAttribute('aria-expanded',String(open))})})}
 function setupTimer(){document.querySelectorAll('[data-timer]').forEach(box=>{
- let total=30,remaining=30,timer=null;const time=box.querySelector('.time');const paint=()=>time.textContent='00:'+String(remaining).padStart(2,'0');
- box.querySelector('[data-start]').addEventListener('click',()=>{clearInterval(timer);timer=setInterval(()=>{remaining--;paint();if(remaining<=0){clearInterval(timer);alert(lang()==='en'?'Ritual complete.':'Ritual completo.')}},1000)});
- box.querySelector('[data-reset]').addEventListener('click',()=>{clearInterval(timer);remaining=total;paint()});paint();
+ let total=30,remaining=30,timer=null;const time=box.querySelector('.time');const paint=()=>time.textContent='00:'+String(Math.max(remaining,0)).padStart(2,'0');
+ const msg=document.createElement('p');msg.className='timer-msg';msg.setAttribute('role','status');msg.setAttribute('aria-live','polite');box.appendChild(msg);
+ box.querySelector('[data-start]').addEventListener('click',()=>{clearInterval(timer);if(remaining<=0)remaining=total;msg.textContent='';timer=setInterval(()=>{remaining--;paint();if(remaining<=0){clearInterval(timer);msg.textContent=ui[lang()].done}},1000)});
+ box.querySelector('[data-reset]').addEventListener('click',()=>{clearInterval(timer);remaining=total;msg.textContent='';paint()});paint();
 })}
 function setupChecklist(){document.querySelectorAll('[data-checklist]').forEach(box=>{const out=box.querySelector('[data-check-count]');const update=()=>{const n=box.querySelectorAll('input:checked').length;out.textContent=lang()==='en'?`${n} items checked`:`${n} elementos marcados`};box.querySelectorAll('input').forEach(i=>i.addEventListener('change',update));document.addEventListener('languagechange',update);update()})}
 function setupContract(){
@@ -83,9 +85,26 @@ function setupContract(){
  });
 }
 function setupNav(){
- const current=location.pathname.split('/').pop()||'index.html';document.querySelectorAll('.main-nav a').forEach(a=>{const href=a.getAttribute('href');if(href===current || (current==='index.html'&&href==='#inicio'))a.classList.add('active')});
+ const file=location.pathname.split('/').pop()||'index.html';const m=file.match(/^(\d\d)-/);
+ const idx=m?Math.ceil(parseInt(m[1],10)/2):(file==='creditos.html'?6:0);
+ document.querySelectorAll('.main-nav a').forEach((a,i)=>{if(i===idx){a.classList.add('active');a.setAttribute('aria-current','page')}});
  document.querySelectorAll('[data-nav-next]').forEach(a=>{a.textContent=ui[lang()].next});document.querySelectorAll('[data-nav-prev]').forEach(a=>{a.textContent=ui[lang()].prev});document.addEventListener('languagechange',()=>{document.querySelectorAll('[data-nav-next]').forEach(a=>a.textContent=ui[lang()].next);document.querySelectorAll('[data-nav-prev]').forEach(a=>a.textContent=ui[lang()].prev)})
 }
-function init(){document.querySelector('.lang-switch')?.addEventListener('click',toggle);setupQuiz();setupRange();setupFlips();setupTimer();setupChecklist();setupContract();setupNav();applyLanguage(localStorage.getItem(KEY)==='en'?'en':'es')}
+function setupProgress(){
+ const m=location.pathname.match(/\/(\d\d)-[^/]*\.html$/);const right=document.querySelector('.screen-right');if(!m||!right)return;
+ const n=parseInt(m[1],10),mod=Math.ceil(n/2);
+ const box=document.createElement('div');box.className='progress';
+ box.innerHTML='<div class="progress-text"></div><div class="progress-track" role="progressbar" aria-valuemin="1" aria-valuemax="10" aria-valuenow="'+n+'"><i style="width:'+(n*10)+'%"></i></div>';
+ right.insertBefore(box,right.firstChild);
+ const t=box.querySelector('.progress-text'),track=box.querySelector('.progress-track');
+ const paint=()=>{t.textContent=lang()==='en'?`Screen ${n} of 10 · Module ${mod} of 5`:`Pantalla ${n} de 10 · Módulo ${mod} de 5`;track.setAttribute('aria-label',t.textContent)};
+ paint();document.addEventListener('languagechange',paint);
+}
+function setupA11y(){
+ document.querySelectorAll('[data-check-count],[data-range-message],#contractFeedback').forEach(el=>el.setAttribute('aria-live','polite'));
+ const m=document.querySelector('main');if(!m)return;m.id=m.id||'contenido';m.setAttribute('tabindex','-1');
+ const a=document.createElement('a');a.className='skip-link';a.href='#'+m.id;a.setAttribute('data-ui','skip');a.textContent=ui[lang()].skip;document.body.insertBefore(a,document.body.firstChild);
+}
+function init(){document.querySelector('.lang-switch')?.addEventListener('click',toggle);setupQuiz();setupRange();setupFlips();setupTimer();setupChecklist();setupContract();setupNav();setupProgress();setupA11y();applyLanguage(localStorage.getItem(KEY)==='en'?'en':'es')}
 if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',init);else init();
 })();
