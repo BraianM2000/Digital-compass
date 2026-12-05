@@ -23,7 +23,7 @@ function applyLanguage(l){
  document.querySelectorAll('[data-aria-es][data-aria-en]').forEach(el=>el.setAttribute('aria-label',el.getAttribute('data-aria-'+l)));
  document.querySelectorAll('[data-title-es][data-title-en]').forEach(el=>el.title=el.getAttribute('data-title-'+l));
  document.querySelectorAll('[data-alt-es][data-alt-en]').forEach(el=>el.alt=el.getAttribute('data-alt-'+l));
- const b=document.querySelector('.lang-switch'); if(b)b.textContent=ui[l].lang;
+ const b=document.querySelector('.lang-switch'); if(b){b.textContent=ui[l].lang;b.setAttribute('aria-label',l==='en'?'Change language':'Cambiar idioma')}
  document.querySelectorAll('[data-ui]').forEach(el=>{const k=el.dataset.ui;if(ui[l][k])el.textContent=ui[l][k]});
  document.querySelectorAll('.main-nav a').forEach((a,i)=>{if(navLabels[l][i])a.textContent=navLabels[l][i]});
  localStorage.setItem(KEY,l);
@@ -34,11 +34,14 @@ function setupQuiz(){
  document.querySelectorAll('[data-quiz]').forEach(q=>{
   const feedback=q.querySelector('.feedback');
   if(feedback){feedback.setAttribute('role','status');feedback.setAttribute('aria-live','polite')}
+  let answered=null;
+  const paintFeedback=()=>{if(!feedback||answered===null)return;feedback.className='feedback show '+(answered?'good':'bad');const why=q.getAttribute('data-explain-'+lang());feedback.textContent=(answered?ui[lang()].correct:ui[lang()].wrong)+(why?' '+why:'')};
   q.querySelectorAll('.choice').forEach(btn=>btn.addEventListener('click',()=>{
    q.querySelectorAll('.choice').forEach(x=>x.classList.remove('wrong','correct'));
    const ok=btn.dataset.correct==='true';btn.classList.add(ok?'correct':'wrong');
-   if(feedback){feedback.className='feedback show '+(ok?'good':'bad');const why=q.getAttribute('data-explain-'+lang());feedback.textContent=(ok?ui[lang()].correct:ui[lang()].wrong)+(why?' '+why:'')}
+   answered=ok;paintFeedback();
   }));
+  document.addEventListener('languagechange',paintFeedback);
  });
 }
 function setupRange(){
@@ -55,10 +58,10 @@ function setupRange(){
 }
 function setupFlips(){document.querySelectorAll('.flip button').forEach(btn=>{btn.setAttribute('aria-expanded','false');btn.addEventListener('click',()=>{const open=btn.parentElement.classList.toggle('open');btn.setAttribute('aria-expanded',String(open))})})}
 function setupTimer(){document.querySelectorAll('[data-timer]').forEach(box=>{
- let total=30,remaining=30,timer=null;const time=box.querySelector('.time');const paint=()=>time.textContent='00:'+String(Math.max(remaining,0)).padStart(2,'0');
- const msg=document.createElement('p');msg.className='timer-msg';msg.setAttribute('role','status');msg.setAttribute('aria-live','polite');box.appendChild(msg);
- box.querySelector('[data-start]').addEventListener('click',()=>{clearInterval(timer);if(remaining<=0)remaining=total;msg.textContent='';timer=setInterval(()=>{remaining--;paint();if(remaining<=0){clearInterval(timer);msg.textContent=ui[lang()].done}},1000)});
- box.querySelector('[data-reset]').addEventListener('click',()=>{clearInterval(timer);remaining=total;msg.textContent='';paint()});paint();
+ let total=30,remaining=30,timer=null,finished=false;const time=box.querySelector('.time');const paint=()=>time.textContent='00:'+String(Math.max(remaining,0)).padStart(2,'0');
+ const msg=document.createElement('p');msg.className='timer-msg';msg.setAttribute('role','status');msg.setAttribute('aria-live','polite');box.appendChild(msg);const paintMsg=()=>{msg.textContent=finished?ui[lang()].done:''};document.addEventListener('languagechange',paintMsg);
+ box.querySelector('[data-start]').addEventListener('click',()=>{clearInterval(timer);if(remaining<=0)remaining=total;finished=false;paintMsg();timer=setInterval(()=>{remaining--;paint();if(remaining<=0){clearInterval(timer);finished=true;paintMsg()}},1000)});
+ box.querySelector('[data-reset]').addEventListener('click',()=>{clearInterval(timer);remaining=total;finished=false;paintMsg();paint()});paint();
 })}
 function setupChecklist(){document.querySelectorAll('[data-checklist]').forEach(box=>{const out=box.querySelector('[data-check-count]');const update=()=>{const n=box.querySelectorAll('input:checked').length;out.textContent=lang()==='en'?`${n} items checked`:`${n} elementos marcados`};box.querySelectorAll('input').forEach(i=>i.addEventListener('change',update));document.addEventListener('languagechange',update);update()})}
 function setupContract(){
@@ -67,10 +70,14 @@ function setupContract(){
   if(!btn)return;
   const get=id=>{const el=document.getElementById(id);return el?el.value.trim():''};
   const feedback=box.querySelector('#contractFeedback');
+  let fbState=null;
+  const fbText={incomplete:{es:'Completa las tres partes antes de descargar tu contrato.',en:'Please complete the three parts before downloading your contract.'},done:{es:'✓ Tu contrato se ha descargado.',en:'✓ Your contract has been downloaded.'}};
+  const paintFb=()=>{if(feedback&&fbState)feedback.textContent=fbText[fbState][lang()]};
+  document.addEventListener('languagechange',paintFb);
   btn.addEventListener('click',()=>{
    const current=lang(), limit=get('contractLimit'), cue=get('contractCue'), focus=get('contractFocus');
    if(!limit||!cue||!focus){
-    if(feedback)feedback.textContent=current==='en'?'Please complete the three parts before downloading your contract.':'Completa las tres partes antes de descargar tu contrato.';
+    fbState='incomplete';paintFb();
     return;
    }
    const date=new Date().toLocaleDateString(current==='en'?'en-US':'es-CO');
@@ -80,7 +87,7 @@ function setupContract(){
    const blob=new Blob([content],{type:'text/plain;charset=utf-8'}), url=URL.createObjectURL(blob), a=document.createElement('a');
    a.href=url;a.download=current==='en'?'digital-contract.txt':'contrato-digital.txt';document.body.appendChild(a);a.click();a.remove();
    setTimeout(()=>URL.revokeObjectURL(url),1000);
-   if(feedback)feedback.textContent=current==='en'?'✓ Your contract has been downloaded.':'✓ Tu contrato se ha descargado.';
+   fbState='done';paintFb();
   });
  });
 }
